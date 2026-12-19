@@ -381,6 +381,10 @@ homebridge.addEventListener('ready', async () => {
 			statusEl.textContent = status.error;
 		} else if (status && status.ok && status.hasToken) {
 			setLockedState(true);
+			otpInput.value = '';
+			if (cfg.twoFactor) {
+				await updateConfig({ twoFactor: '' });
+			}
 			statusEl.textContent = status.reauthenticationRequired
 				? 'Cync session expired. Click Sign Out, then request a new verification code.'
 				: 'Signed in. Click Sign Out to change credentials.';
@@ -407,10 +411,12 @@ homebridge.addEventListener('ready', async () => {
 		statusEl.textContent = 'Requesting verification code…';
 
 		try {
-			// Persist latest credentials BEFORE requesting OTP
+			// Clear any previous OTP before requesting a new code
+			otpInput.value = '';
 			await updateConfig({
 				username: email,
 				password,
+				twoFactor: '',
 			});
 
 			const res = await homebridge.request('/request-otp', { email });
@@ -436,6 +442,12 @@ homebridge.addEventListener('ready', async () => {
 		const code = otpInput.value.trim();
 
 		if (code !== '' && !/^[0-9]{6}$/.test(code)) {
+			try {
+				await updateConfig({ twoFactor: '' });
+			} catch {
+				statusEl.textContent = 'Unable to clear previous code. Retry before saving.';
+				return;
+			}
 			statusEl.textContent = 'Enter a valid six-digit verification code.';
 			homebridge.toast.warning('Verification codes must contain exactly six digits.', 'Invalid Code');
 			return;
