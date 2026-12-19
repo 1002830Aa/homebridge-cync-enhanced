@@ -1,3 +1,32 @@
+# Cync Enhanced
+
+## 0.7.5-enhanced.1 — 2026-12-19
+
+### Fixed
+- Incorrect RGB color intensity at reduced brightness.
+- Malformed two-factor verification codes reaching the Cync API.
+- Repeated authentication attempts after rejected verification codes.
+- Leading and trailing whitespace in accessory names.
+
+### Security
+- Updated development dependencies.
+- Removed verification codes from debug logging.
+- Reduced sensitive authentication response logging.
+- Disabled accidental npm publishing.
+
+### Improved
+- Added 28 automated regression tests.
+- Introduced Cync Enhanced branding.
+- Restricted installation package contents.
+- Preserved original accessory identifiers and token storage.
+
+### Known limitations
+- Apple Home numeric brightness input remains unresolved.
+- Node.js 26 compatibility is not officially declared.
+- Live migration and pairing preservation require verification.
+
+---
+
 # Changelog
 
 ## 0.7.5 — Scene control and session reliability

@@ -65,5 +65,13 @@
 			"name": "Alfredo Martinez",
 			"url": "https://github.com/1002830Aa"
 		}
+	],
+	"files": [
+		"dist/",
+		"homebridge-ui/",
+		"config.schema.json",
+		"CHANGELOG.md",
+		"README.md",
+		"LICENSE"
 	]
 }
