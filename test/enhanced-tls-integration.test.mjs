@@ -2,7 +2,10 @@ import net from 'node:net';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import tls from 'node:tls';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import process from 'node:process';
+import { promisify } from 'node:util';
+import { URL } from 'node:url';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,11 +64,11 @@ async function createTestServer(t) {
 		server.listen(0, '127.0.0.1', resolve);
 	});
 
-	return server.address().port;
+	return { port: server.address().port, cert };
 }
 
 test('TLS integration: strict verification rejects self-signed certificates', async t => {
-	const port = await createTestServer(t);
+	const { port } = await createTestServer(t);
 	const client = new TcpClient(log);
 
 	await assert.rejects(
@@ -78,7 +81,7 @@ test('TLS integration: strict verification rejects self-signed certificates', as
 });
 
 test('TLS integration: unverified mode establishes an encrypted connection', async t => {
-	const port = await createTestServer(t);
+	const { port } = await createTestServer(t);
 	const client = new TcpClient(log, true);
 
 	const socket = await client.openTlsSocket('localhost', port, false);
@@ -163,4 +166,54 @@ test('TLS integration: stalled handshake enforces timeout', {
 
 	assert.equal(client.pendingTlsSocket, null);
 	assert.equal(client.socket, null);
+});
+
+test('TLS integration: strict verification accepts a trusted matching certificate', {
+	timeout: 10000,
+}, async t => {
+	const { port, cert } = await createTestServer(t);
+	const run = promisify(execFile);
+	const moduleUrl = new URL(
+		'../dist/cync/tcp-client.js',
+		import.meta.url,
+	).href;
+
+	const script = `
+		import assert from 'node:assert/strict';
+		import { TcpClient } from ${JSON.stringify(moduleUrl)};
+
+		const client = new TcpClient({
+			debug() {},
+			info() {},
+			warn() {},
+			error() {},
+		});
+
+		const socket = await client.openTlsSocket(
+			'localhost',
+			${port},
+			true,
+		);
+
+		try {
+			assert.equal(socket.encrypted, true);
+			assert.equal(socket.authorized, true);
+			assert.ok(['TLSv1.2', 'TLSv1.3'].includes(socket.getProtocol()));
+		} finally {
+			socket.destroy();
+		}
+	`;
+
+	await run(process.execPath, [
+		'--input-type=module',
+		'-e',
+		script,
+	], {
+		env: {
+			...process.env,
+			NODE_EXTRA_CA_CERTS: cert,
+			NODE_TLS_REJECT_UNAUTHORIZED: '1',
+		},
+		timeout: 8000,
+	});
 });
