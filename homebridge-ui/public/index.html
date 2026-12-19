@@ -314,7 +314,13 @@ homebridge.addEventListener('ready', async () => {
 			}
 			renderDevices(response.devices || []);
 		} catch (error) {
-			deviceShowsStatusEl.textContent = error?.message || 'Unable to load Cync devices.';
+			const safeMessages = new Set([
+				'Sign in to Cync before loading devices.',
+				'Cync rejected the refresh token. Sign out, request a fresh 2FA code, enter it in the plugin settings, and restart Homebridge.',
+			]);
+			deviceShowsStatusEl.textContent = safeMessages.has(error?.message)
+				? error.message
+				: 'Unable to load Cync devices.';
 			deviceShowsEl.innerHTML = '';
 		} finally {
 			refreshDevicesBtn.disabled = false;
@@ -380,7 +386,9 @@ homebridge.addEventListener('ready', async () => {
 				: 'Signed in. Click Sign Out to change credentials.';
 		}
 	} catch (e) {
-		console.error('[cync-ui] /status request failed:', e);
+		console.error('[cync-ui] Status request failed.');
+		setLockedState(true);
+		statusEl.textContent = 'Unable to verify the saved Cync session.';
 	}
 
 	await loadDevices();
@@ -415,7 +423,7 @@ homebridge.addEventListener('ready', async () => {
 				homebridge.toast.warning('Unexpected response requesting code.', 'OTP Request');
 			}
 		} catch (err) {
-			console.error('[cync-ui] Failed to request OTP:', err);
+			console.error('[cync-ui] Failed to request OTP.');
 			statusEl.textContent = 'OTP request failed. See logs.';
 			homebridge.toast.error('Failed to request 2FA code.', 'Error');
 		} finally {
@@ -442,7 +450,7 @@ homebridge.addEventListener('ready', async () => {
 			});
 			statusEl.textContent = 'Verification code updated. Click Save.';
 		} catch (e) {
-			console.error('[cync-ui] Failed to update OTP in config:', e);
+			console.error('[cync-ui] Failed to update OTP in config.');
 			statusEl.textContent = 'Failed to update verification code.';
 		}
 	});
@@ -453,7 +461,10 @@ homebridge.addEventListener('ready', async () => {
 		statusEl.textContent = 'Signing out…';
 
 		try {
-			await homebridge.request('/sign-out');
+			const response = await homebridge.request('/sign-out');
+			if (response?.ok !== true) {
+				throw new Error('Unable to clear the saved Cync session.');
+			}
 
 			// Clear UI fields
 			emailInput.value = '';
@@ -473,7 +484,7 @@ homebridge.addEventListener('ready', async () => {
 			statusEl.textContent = 'Signed out. Click Save to apply.';
 			homebridge.toast.success('Signed out. Click Save to apply.', 'Signed Out');
 		} catch (e) {
-			console.error('[cync-ui] Sign-out failed:', e);
+			console.error('[cync-ui] Sign-out failed.');
 			statusEl.textContent = 'Sign-out failed.';
 			homebridge.toast.error('Failed to sign out.', 'Error');
 		} finally {
