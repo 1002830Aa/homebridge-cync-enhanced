@@ -282,8 +282,7 @@ export class CyncClient {
 		const stored = await this.tokenStore.load();
 		if (stored) {
 			this.log.info(
-				'CyncClient: loaded stored token for userId=%s (expiresAt=%s)',
-				stored.userId,
+				'CyncClient: loaded stored token (expiresAt=%s)',
 				stored.expiresAt ? new Date(stored.expiresAt).toISOString() : 'unknown',
 			);
 
