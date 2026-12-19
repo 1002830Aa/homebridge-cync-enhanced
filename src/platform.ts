@@ -949,6 +949,49 @@ export class CyncAppPlatform implements DynamicPlatformPlugin {
 		};
 	}
 
+	private normalizeCachedAccessoryNames(
+		accessory: PlatformAccessory,
+		deviceName: string,
+	): void {
+		const normalizedName = accessory.displayName.trim() || deviceName;
+		let namesChanged = false;
+
+		if (normalizedName !== accessory.displayName) {
+			if (typeof accessory.updateDisplayName === 'function') {
+				accessory.updateDisplayName(normalizedName);
+			} else {
+				accessory.displayName = normalizedName;
+			}
+
+			namesChanged = true;
+		}
+
+		for (const service of accessory.services) {
+			const serviceName = service.displayName.trim();
+
+			if (serviceName && serviceName !== service.displayName) {
+				service.displayName = serviceName;
+				namesChanged = true;
+			}
+
+			const Name = this.api.hap.Characteristic.Name;
+
+			if (service.testCharacteristic(Name)) {
+				const value = service.getCharacteristic(Name).value;
+
+				if (typeof value === 'string' && value.trim() && value !== value.trim()) {
+					service.updateCharacteristic(Name, value.trim());
+					namesChanged = true;
+				}
+			}
+		}
+
+		if (namesChanged) {
+			this.api.updatePlatformAccessories([accessory]);
+			this.log.info('Cync: normalized cached accessory names for %s', normalizedName);
+		}
+	}
+
 	private configurePrimaryAccessory(
 		mesh: CyncDeviceMesh,
 		device: CyncDevice,
@@ -986,6 +1029,7 @@ export class CyncAppPlatform implements DynamicPlatformPlugin {
 		let accessory = this.accessories.find(acc => acc.UUID === uuid);
 
 		if (accessory) {
+			this.normalizeCachedAccessoryNames(accessory, deviceName);
 			this.log.info('Cync: using cached accessory for %s (%s)', deviceName, uuidSeed);
 		} else {
 			this.log.info('Cync: registering new accessory for %s (%s)', deviceName, uuidSeed);

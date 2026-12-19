@@ -236,3 +236,92 @@ for (const scenario of [
 		assert.equal(resolved.uuid, 'cync-mesh1-123');
 	});
 }
+
+test('Enhanced cached naming preserves accessory and service identity', () => {
+	const { instance } = platform();
+	const Name = { UUID: 'name' };
+	instance.api.hap.Characteristic = { Name };
+
+	let updates = 0;
+	let renames = 0;
+
+	const characteristic = { value: 'Bedroom Strip ' };
+	const service = {
+		displayName: 'Bedroom Strip ',
+		UUID: 'light-service',
+		subtype: 'original-subtype',
+		testCharacteristic: () => true,
+		getCharacteristic: () => characteristic,
+		updateCharacteristic: (_, value) => {
+			characteristic.value = value;
+		},
+	};
+
+	const accessory = {
+		displayName: 'Bedroom Strip ',
+		UUID: 'original-accessory',
+		services: [service],
+		context: { brightness: 45 },
+		updateDisplayName(name) {
+			renames++;
+			this.displayName = name;
+		},
+	};
+
+	instance.api.updatePlatformAccessories = accessories => {
+		updates++;
+		assert.equal(accessories[0], accessory);
+	};
+
+	instance.normalizeCachedAccessoryNames(accessory, 'Bedroom Strip');
+
+	assert.equal(accessory.displayName, 'Bedroom Strip');
+	assert.equal(service.displayName, 'Bedroom Strip');
+	assert.equal(characteristic.value, 'Bedroom Strip');
+	assert.equal(accessory.UUID, 'original-accessory');
+	assert.equal(service.UUID, 'light-service');
+	assert.equal(service.subtype, 'original-subtype');
+	assert.equal(accessory.context.brightness, 45);
+	assert.equal(renames, 1);
+	assert.equal(updates, 1);
+
+	instance.normalizeCachedAccessoryNames(accessory, 'Bedroom Strip');
+	assert.equal(updates, 1);
+});
+
+test('Enhanced cached naming supports older Homebridge versions', () => {
+	const { instance } = platform();
+	let updates = 0;
+
+	instance.api.updatePlatformAccessories = () => updates++;
+
+	const accessory = {
+		displayName: ' Custom Light ',
+		UUID: 'original',
+		services: [],
+	};
+
+	instance.normalizeCachedAccessoryNames(accessory, 'Cloud Light');
+
+	assert.equal(accessory.displayName, 'Custom Light');
+	assert.equal(accessory.UUID, 'original');
+	assert.equal(updates, 1);
+});
+
+test('Enhanced cached naming leaves valid custom names unchanged', () => {
+	const { instance } = platform();
+
+	instance.api.updatePlatformAccessories = () => {
+		assert.fail('Unnecessary cache update');
+	};
+
+	const accessory = {
+		displayName: 'My Custom Light',
+		UUID: 'original',
+		services: [],
+	};
+
+	instance.normalizeCachedAccessoryNames(accessory, 'Cloud Light');
+
+	assert.equal(accessory.displayName, 'My Custom Light');
+});
