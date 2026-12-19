@@ -204,3 +204,35 @@ test('Enhanced authentication preserves a valid session despite malformed OTP', 
 	assert.equal(client.loginRetryNeeded, false);
 	assert.equal((await store.load()).accessToken, token.accessToken);
 });
+
+for (const scenario of [
+	{ name: 'Bedroom Strip ', expected: 'Bedroom Strip' },
+	{ name: ' Kitchen Light', expected: 'Kitchen Light' },
+	{ name: '  Living Room  ', expected: 'Living Room' },
+	{ name: '   ', expected: 'Cync Device 123' },
+	{ name: '', expected: 'Cync Device 123' },
+	{ name: 'Bedroom Light', expected: 'Bedroom Light' },
+	{ name: ' ', displayName: ' Desk Lamp ', expected: 'Desk Lamp' },
+]) {
+	test(`Enhanced accessory naming: ${JSON.stringify(scenario.name)}`, () => {
+		const { instance } = platform();
+
+		instance.api.hap.uuid = {
+			generate: seed => seed,
+		};
+
+		const resolved = instance.resolvePlatformDevice(
+			{ id: 'mesh1' },
+			{
+				id: '123',
+				name: scenario.name,
+				displayName: scenario.displayName,
+			},
+		);
+
+		assert.equal(resolved.deviceName, scenario.expected);
+		assert.equal(resolved.deviceId, '123');
+		assert.equal(resolved.uuidSeed, 'cync-mesh1-123');
+		assert.equal(resolved.uuid, 'cync-mesh1-123');
+	});
+}

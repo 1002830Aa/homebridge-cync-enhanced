@@ -929,9 +929,10 @@ export class CyncAppPlatform implements DynamicPlatformPlugin {
 									? record.sn
 									: `${mesh.id}-${String(record.product_id ?? 'unknown')}`;
 
+		// Enhanced: normalize accessory names without changing device identity.
 		const preferredName =
-			(typeof record.name === 'string' ? record.name : undefined) ??
-			(typeof record.displayName === 'string' ? record.displayName : undefined);
+			(typeof record.name === 'string' ? record.name.trim() : '') ||
+			(typeof record.displayName === 'string' ? record.displayName.trim() : '');
 		const deviceName = preferredName || `Cync Device ${deviceId}`;
 		const uuidSeed = `cync-${mesh.id}-${deviceId}`;
 		const uuid = this.api.hap.uuid.generate(uuidSeed);
