@@ -30,6 +30,12 @@
 				"pattern": "^[0-9]{6}$",
 				"description": "Temporary 6-digit code emailed by Cync when you sign in. Leave blank normally; only needed when performing a fresh login."
 			},
+			"allowUnverifiedTls": {
+				"title": "Allow Unverified TLS (Insecure)",
+				"type": "boolean",
+				"default": false,
+				"description": "Allows encrypted connections without server identity verification. Vulnerable to man-in-the-middle attacks. Enable only if you accept this risk."
+			},
 			"unreachableStatePolicy": {
 				"title": "Unreachable Accessory State",
 				"type": "string",

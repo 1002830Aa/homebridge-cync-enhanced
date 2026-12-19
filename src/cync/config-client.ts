@@ -25,14 +25,6 @@ type HttpResponse = {
 	text(): Promise<string>;
 };
 
-type CyncErrorBody = {
-	error?: {
-		msg?: string;
-		[key: string]: unknown;
-	};
-	[key: string]: unknown;
-};
-
 export type CyncApiError = {
 	status: number;
 	statusText: string;
@@ -58,6 +50,19 @@ function extractCyncError(body: unknown): { code?: number; msg?: string } {
 	const msg = typeof e.msg === 'string' ? e.msg : undefined;
 
 	return { code, msg };
+}
+
+function sanitizeCyncMessage(msg: string | undefined, fallback: string): string {
+	if (msg === 'refresh token error') {
+		return 'refresh token error';
+	}
+	if (msg?.includes('Access-Token Expired')) {
+		return 'Access-Token Expired';
+	}
+	if (msg?.includes('device property not exists')) {
+		return 'device property not exists';
+	}
+	return fallback;
 }
 
 function isDevicePropertyNotExists(status: number, body: unknown): boolean {
@@ -151,7 +156,7 @@ export class ConfigClient {
 	 */
 	public async sendTwoFactorCode(email: string): Promise<void> {
 		const url = `${CYNC_API_BASE}two_factor/email/verifycode`;
-		this.log.debug(`Requesting Cync 2FA code for ${email}…`);
+		this.log.debug('Requesting Cync 2FA code…');
 
 		const body = {
 			corp_id: CORP_ID,
@@ -168,11 +173,10 @@ export class ConfigClient {
 		})) as HttpResponse;
 
 		if (!res.ok) {
-			const parsed = await this.readBodyOnce(res);
-			const ct = parsed.contentType ?? 'unknown';
+			await this.readBodyOnce(res);
 
 			this.log.error(
-				`Cync 2FA request failed: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync 2FA request failed: HTTP ${res.status}`,
 			);
 			throw new Error(`Cync 2FA request failed with status ${res.status}`);
 		}
@@ -200,7 +204,7 @@ export class ConfigClient {
 		}
 
 		const url = `${CYNC_API_BASE}user_auth/two_factor`;
-		this.log.debug('Logging into Cync with 2FA for %s…', email);
+		this.log.debug('Logging into Cync with 2FA…');
 
 		const body = {
 			corp_id: CORP_ID,
@@ -222,16 +226,14 @@ export class ConfigClient {
 		const parsed = await this.readBodyOnce(res);
 
 		if (parsed.text.trim().length === 0) {
-			const ct = parsed.contentType ?? 'unknown';
 			throw new Error(
-				`Cync login returned empty body: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync login returned empty body: HTTP ${res.status}`,
 			);
 		}
 
 		if (parsed.json === null) {
-			const ct = parsed.contentType ?? 'unknown';
 			throw new Error(
-				`Cync login returned non-JSON payload: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync login returned non-JSON payload: HTTP ${res.status}`,
 			);
 		}
 
@@ -306,7 +308,7 @@ export class ConfigClient {
 		this.userId = userId;
 		this.authorize = authorize ?? null;
 
-		this.log.info('Cync login successful; userId=%s', userId);
+		this.log.info('Cync login successful.');
 
 		return {
 			accessToken,
@@ -330,7 +332,7 @@ export class ConfigClient {
 		password: string,
 	): Promise<CyncLoginSession & { refreshToken?: string; expiresAt?: number }> {
 		const url = `${CYNC_API_BASE}user_auth`;
-		this.log.debug('Logging into Cync with password-only auth for %s…', email);
+		this.log.debug('Logging into Cync with password-only auth…');
 
 		const body = {
 			corp_id: CORP_ID,
@@ -351,16 +353,14 @@ export class ConfigClient {
 		const parsed = await this.readBodyOnce(res);
 
 		if (parsed.text.trim().length === 0) {
-			const ct = parsed.contentType ?? 'unknown';
 			throw new Error(
-				`Cync password login returned empty body: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync password login returned empty body: HTTP ${res.status}`,
 			);
 		}
 
 		if (parsed.json === null) {
-			const ct = parsed.contentType ?? 'unknown';
 			throw new Error(
-				`Cync password login returned non-JSON payload: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync password login returned non-JSON payload: HTTP ${res.status}`,
 			);
 		}
 
@@ -445,7 +445,7 @@ export class ConfigClient {
 		this.userId = userId;
 		this.authorize = authorize ?? null;
 
-		this.log.info('Cync password login successful; userId=%s', userId);
+		this.log.info('Cync password login successful.');
 
 		return {
 			accessToken,
@@ -491,15 +491,13 @@ export class ConfigClient {
 		const parsed = await this.readBodyOnce(res);
 
 		if (parsed.text.trim().length === 0) {
-			const ct = parsed.contentType ?? 'unknown';
-			const msg = `Cync refresh returned empty body (HTTP ${res.status} ${res.statusText}, content-type=${ct})`;
+			const msg = `Cync refresh returned empty body (HTTP ${res.status})`;
 			this.log.error(msg);
 			throw new Error(msg);
 		}
 
 		if (parsed.json === null) {
-			const ct = parsed.contentType ?? 'unknown';
-			const msg = `Cync refresh returned non-JSON body (HTTP ${res.status} ${res.statusText}, content-type=${ct})`;
+			const msg = `Cync refresh returned non-JSON body (HTTP ${res.status})`;
 			this.log.error(msg);
 			throw new Error(msg);
 		}
@@ -514,10 +512,10 @@ export class ConfigClient {
 			const { code, msg } = extractCyncError(json);
 			const error: CyncApiError = {
 				status: res.status,
-				statusText: res.statusText,
-				body: json,
+				statusText: '',
+				body: undefined,
 				code,
-				msg: msg ?? `Cync refresh failed with status ${res.status} ${res.statusText}`,
+				msg: sanitizeCyncMessage(msg, `Cync refresh failed with status ${res.status}`),
 			};
 			throw error;
 		}
@@ -593,7 +591,7 @@ export class ConfigClient {
 			'Access-Token': this.accessToken as string,
 		};
 
-		this.log.debug('Fetching Cync devices from %s', devicesUrl);
+		this.log.debug('Fetching Cync devices.');
 
 		const res = (await fetch(devicesUrl, {
 			method: 'GET',
@@ -607,31 +605,33 @@ export class ConfigClient {
 		const parsed = await this.readBodyOnce(res);
 
 		if (parsed.text.trim().length === 0) {
-			const ct = parsed.contentType ?? 'unknown';
 			throw new Error(
-				`Cync devices returned empty body: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync devices returned empty body: HTTP ${res.status}`,
 			);
 		}
 
 		if (parsed.json === null) {
-			const ct = parsed.contentType ?? 'unknown';
 			throw new Error(
-				`Cync devices returned non-JSON payload: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync devices returned non-JSON payload: HTTP ${res.status}`,
 			);
 		}
 
 		const json: unknown = parsed.json;
 
 		if (!res.ok) {
+			const { code, msg } = extractCyncError(json);
+			const safeMsg = sanitizeCyncMessage(msg, 'Cync device discovery failed.');
+
 			this.log.error(
-				'Cync devices call failed: HTTP %d %s %o',
+				'Cync devices call failed: HTTP %d code=%s',
 				res.status,
-				res.statusText,
-				json,
+				code !== undefined ? String(code) : 'unknown',
 			);
-			const errBody = json as CyncErrorBody;
-			const msg = errBody.error?.msg ?? 'Unknown error from Cync devices API';
-			throw new Error(msg);
+
+			throw Object.assign(new Error(safeMsg), {
+				status: res.status,
+				code,
+			});
 		}
 
 		// DEBUG: log high-level shape without dumping any secrets.
@@ -659,7 +659,7 @@ export class ConfigClient {
 			const obj = json as Record<string, unknown>;
 
 			this.log.debug(
-				'Cync devices payload (object) example values for known keys=%o',
+				'Cync devices payload field types=%o',
 				{
 					dataType: typeof obj.data,
 					devicesType: typeof (obj.devices as unknown),
@@ -692,6 +692,7 @@ export class ConfigClient {
 
 		const res = (await fetch(url, {
 			method: 'GET',
+			signal: AbortSignal.timeout(15_000),
 			headers: {
 				'Access-Token': this.accessToken as string,
 				'Accept': 'application/json',
@@ -701,16 +702,14 @@ export class ConfigClient {
 		const parsed = await this.readBodyOnce(res);
 
 		if (parsed.text.trim().length === 0) {
-			const ct = parsed.contentType ?? 'unknown';
 			throw new Error(
-				`Cync properties returned empty body: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync properties returned empty body: HTTP ${res.status}`,
 			);
 		}
 
 		if (parsed.json === null) {
-			const ct = parsed.contentType ?? 'unknown';
 			throw new Error(
-				`Cync properties returned non-JSON payload: HTTP ${res.status} ${res.statusText} (content-type=${ct})`,
+				`Cync properties returned non-JSON payload: HTTP ${res.status}`,
 			);
 		}
 
@@ -718,29 +717,27 @@ export class ConfigClient {
 
 		if (!res.ok) {
 			const { code, msg } = extractCyncError(json);
-			const outMsg = msg ?? `Cync properties failed with ${res.status}`;
+			const outMsg = sanitizeCyncMessage(msg, `Cync properties failed with ${res.status}`);
 
 			if (isDevicePropertyNotExists(res.status, json)) {
 				this.log.debug(
-					'Cync properties call failed (expected): HTTP %d %s code=%s msg=%s',
+					'Cync properties call failed (expected): HTTP %d code=%s msg=%s',
 					res.status,
-					res.statusText,
 					code !== undefined ? String(code) : 'unknown',
 					outMsg,
 				);
 			} else {
 				this.log.error(
-					'Cync properties call failed: HTTP %d %s %o',
+					'Cync properties call failed: HTTP %d code=%s',
 					res.status,
-					res.statusText,
-					json,
+					code !== undefined ? String(code) : 'unknown',
 				);
 			}
 
 			const e: CyncApiError = {
 				status: res.status,
-				statusText: res.statusText,
-				body: json,
+				statusText: '',
+				body: undefined,
 				code,
 				msg: outMsg,
 			};
@@ -754,7 +751,7 @@ export class ConfigClient {
 	public restoreSession(accessToken: string, userId: string): void {
 		this.accessToken = accessToken;
 		this.userId = userId;
-		this.log.info('Cync: restored session from stored token; userId=%s', userId);
+		this.log.info('Cync: restored session from stored token.');
 	}
 
 	public getSessionSnapshot(): { accessToken: string | null; userId: string | null } {

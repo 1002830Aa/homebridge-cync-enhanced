@@ -96,7 +96,8 @@ export class CyncTokenStore {
 		const json = JSON.stringify(data, null, 2);
 
 		// Ensure directory exists before writing
-		await fs.mkdir(this.dirPath, { recursive: true });
+		await fs.mkdir(this.dirPath, { recursive: true, mode: 0o700 });
+		await fs.chmod(this.dirPath, 0o700);
 		const temporaryPath = `${this.filePath}.${randomUUID()}.tmp`;
 		try {
 			await fs.writeFile(temporaryPath, json, { encoding: 'utf8', mode: 0o600 });
@@ -172,12 +173,13 @@ export class CyncTokenStore {
 
 	/** All credential mutations use the same cross-process lock. */
 	private async withLock<T>(operation: () => Promise<T>): Promise<T> {
-		await fs.mkdir(this.dirPath, { recursive: true });
+		await fs.mkdir(this.dirPath, { recursive: true, mode: 0o700 });
+		await fs.chmod(this.dirPath, 0o700);
 		const lockPath = `${this.filePath}.refresh-lock`;
 		const deadline = Date.now() + 20_000;
 		for (;;) {
 			try {
-				await fs.mkdir(lockPath);
+				await fs.mkdir(lockPath, { mode: 0o700 });
 				break;
 			} catch (error) {
 				if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {

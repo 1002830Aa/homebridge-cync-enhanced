@@ -113,7 +113,11 @@ class CyncUiServer extends HomebridgePluginUiServer {
 						String(mesh.id),
 					);
 				} catch (error) {
-					console.warn('[cync-ui-config] Unable to inspect mesh %s: %s', mesh.id, error?.message ?? error);
+					console.warn(
+					'[cync-ui-config] Unable to inspect mesh. HTTP status=%s code=%s',
+					Number.isFinite(error?.status) ? error.status : 'unknown',
+					Number.isFinite(error?.code) ? error.code : 'unknown',
+				);
 					continue;
 				}
 
@@ -156,8 +160,22 @@ class CyncUiServer extends HomebridgePluginUiServer {
 			devices.sort((a, b) => a.name.localeCompare(b.name));
 			return { ok: true, devices };
 		} catch (error) {
-			console.error('[cync-ui-config] Device discovery failed:', error);
-			return { ok: false, error: error?.message ?? error?.msg ?? String(error), devices: [] };
+			const safeMessages = new Set([
+				'Sign in to Cync before loading devices.',
+				'Cync rejected the refresh token. Sign out, request a fresh 2FA code, enter it in the plugin settings, and restart Homebridge.',
+			]);
+
+			const message = safeMessages.has(error?.message)
+				? error.message
+				: 'Unable to load Cync devices. Check your connection and session, then retry.';
+
+			console.error(
+				'[cync-ui-config] Device discovery failed. HTTP status=%s code=%s',
+				Number.isFinite(error?.status) ? error.status : 'unknown',
+				Number.isFinite(error?.code) ? error.code : 'unknown',
+			);
+
+			return { ok: false, error: message, devices: [] };
 		}
 	}
 }

@@ -133,3 +133,117 @@ test('Rejected OTP preserves HTTP status without exposing response secrets', asy
 		},
 	);
 });
+
+for (const method of ['getCloudConfig', 'getDeviceProperties']) {
+	test(`Security: ${method} does not expose sensitive API errors`, async t => {
+		const secret = 'mock-private-server-content';
+		const messages = [];
+		const logger = {
+			debug: (...args) => messages.push(args),
+			info: (...args) => messages.push(args),
+			warn: (...args) => messages.push(args),
+			error: (...args) => messages.push(args),
+		};
+
+		t.mock.method(globalThis, 'fetch', async () => {
+			return new globalThis.Response(JSON.stringify({
+				error: {
+					code: 5001001,
+					msg: secret,
+				},
+				access_token: secret,
+			}), {
+				status: 500,
+				headers: { 'Content-Type': 'application/json' },
+			});
+		});
+
+		const client = new ConfigClient(logger);
+		client.restoreSession('mock-token', '123');
+
+		await assert.rejects(
+			client[method]('123', '456'),
+			error => {
+				assert.equal(error.status, 500);
+				assert.equal(error.code, 5001001);
+				assert.equal(JSON.stringify(error).includes(secret), false);
+				assert.equal(String(error.message ?? error.msg).includes(secret), false);
+				return true;
+			},
+		);
+
+		assert.equal(JSON.stringify(messages).includes(secret), false);
+	});
+}
+
+test('Security: HTTP metadata cannot expose sensitive content', async t => {
+	const secret = 'mock-sensitive-http-metadata';
+
+	t.mock.method(globalThis, 'fetch', async () => {
+		return new globalThis.Response('Invalid response', {
+			status: 502,
+			statusText: secret,
+			headers: { 'Content-Type': `text/plain; marker=${secret}` },
+		});
+	});
+
+	const client = new ConfigClient(log);
+
+	await assert.rejects(
+		client.loginWithTwoFactor('test@example.com', 'test', '123456'),
+		error => {
+			assert.match(error.message, /502/);
+			assert.equal(error.message.includes(secret), false);
+			return true;
+		},
+	);
+});
+
+test('Security: refresh rejection preserves recovery metadata', async t => {
+	const secret = 'mock-private-refresh-token';
+
+	t.mock.method(globalThis, 'fetch', async () => {
+		return new globalThis.Response(JSON.stringify({
+			error: {
+				code: 4001010,
+				msg: 'refresh token error',
+			},
+			refresh_token: secret,
+		}), {
+			status: 400,
+			headers: { 'Content-Type': 'application/json' },
+		});
+	});
+
+	const client = new ConfigClient(log);
+
+	await assert.rejects(
+		client.refreshAccessToken(secret),
+		error => {
+			assert.equal(error.status, 400);
+			assert.equal(error.code, 4001010);
+			assert.equal(error.msg, 'refresh token error');
+			assert.equal(JSON.stringify(error).includes(secret), false);
+			return true;
+		},
+	);
+});
+
+test('Security: device properties requests include a timeout signal', async t => {
+	const fetchMock = t.mock.method(globalThis, 'fetch', async (_, options) => {
+		assert.ok(options.signal instanceof globalThis.AbortSignal);
+		assert.equal(options.signal.aborted, false);
+
+		return new globalThis.Response('{}', {
+			status: 200,
+			headers: { 'Content-Type': 'application/json' },
+		});
+	});
+
+	const client = new ConfigClient(log);
+	client.restoreSession('mock-token', '123');
+
+	await client.getDeviceProperties('123', '456');
+
+	assert.equal(fetchMock.mock.callCount(), 1);
+});

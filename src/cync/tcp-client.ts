@@ -14,7 +14,6 @@ const defaultLogger: CyncLogger = {
 export type DeviceUpdateCallback = (payload: unknown) => void;
 export type RawFrameListener = (frame: Buffer) => void;
 
-type TransportMode = 'tls_strict' | 'tls_relaxed' | 'tcp';
 
 const POST_COMMAND_MESH_REFRESH_DELAY_MS = 750;
 const POWER_STATE_CONFIRM_TIMEOUT_MS = 10_000;
@@ -72,14 +71,7 @@ function miredToColorToneByte(mired: number, ctMinMired: number, ctMaxMired: num
 }
 // TCP Hex Formatter: Makes packet dumps easier to compare byte-by-byte
 // Formats buffers as spaced hex so working and failing packets can be visually diffed.
-function formatHex(buffer: Buffer): string {
-	return buffer.toString('hex').match(/.{1,2}/g)?.join(' ') ?? '';
-}
 
-function formatHexPrefix(buffer: Buffer, maxBytes = 32): string {
-	const prefix = formatHex(buffer.subarray(0, maxBytes));
-	return buffer.length > maxBytes ? `${prefix} ...` : prefix;
-}
 
 export type LanDeviceUpdate = {
 	deviceId: string;
@@ -93,7 +85,7 @@ export type LanDeviceUpdate = {
 export type LanDeviceUpdateListener = (update: LanDeviceUpdate) => void;
 
 export class TcpClient {
-	private transportMode: TransportMode | null = null;
+
 
 	private resetCommandSessionState(reason: string): void {
 		const pendingCount = this.pendingPowerCommands.size;
@@ -164,7 +156,6 @@ export class TcpClient {
 		meshIndex: number;
 		seq: number;
 		sentAt: number;
-		packetHex: string;
 		confirmationTimer: NodeJS.Timeout;
 		resolve?: (confirmed: boolean) => void;
 	}>();
@@ -200,7 +191,7 @@ export class TcpClient {
 		}
 
 		this.log.debug(
-			'[Cync TCP] Unparsed frame (%s): type=0x%s subtype=%s len=%d controller=%s seq=%s seen=%d prefix=%s',
+			'[Cync TCP] Unparsed frame (%s): type=0x%s subtype=%s len=%d controller=%s seq=%s seen=%d',
 			reason,
 			type.toString(16).padStart(2, '0'),
 			subtype === undefined ? 'n/a' : `0x${subtype.toString(16).padStart(2, '0')}`,
@@ -208,7 +199,6 @@ export class TcpClient {
 			controllerId === undefined ? 'n/a' : `0x${controllerId.toString(16).padStart(8, '0')}`,
 			seq === undefined ? 'n/a' : String(seq),
 			count,
-			formatHexPrefix(frame),
 		);
 	}
 
@@ -419,7 +409,7 @@ export class TcpClient {
 			: undefined;
 
 		this.log.debug(
-			'[Cync TCP] compact state 0x43: device=%s index=%d on=%s level=%d tone=0x%s mired=%s rgb=%o prefix=%s',
+			'[Cync TCP] compact state 0x43: device=%s index=%d on=%s level=%d tone=0x%s mired=%s rgb=%o',
 			deviceId,
 			deviceIndex,
 			String(on),
@@ -427,7 +417,6 @@ export class TcpClient {
 			colorTone.toString(16).padStart(2, '0'),
 			colorTemperatureMired === undefined ? 'none' : String(colorTemperatureMired),
 			rgb,
-			formatHexPrefix(frame),
 		);
 
 		return {
@@ -441,7 +430,7 @@ export class TcpClient {
 	}
 
 
-	constructor(logger?: CyncLogger) {
+	constructor(logger?: CyncLogger, private readonly allowUnverifiedTls = false) {
 		this.log = logger ?? defaultLogger;
 	}
 
@@ -666,9 +655,12 @@ export class TcpClient {
 	}
 
 	private async establishSocket(): Promise<void> {
+		if (this.shuttingDown) {
+			return;
+		}
+
 		const host = 'cm.gelighting.com';
 		const portTLS = 23779;
-		const portTCP = 23778;
 		const isInitialSocketConnection = !this.hasLoggedInitialSocketConnection;
 
 		if (isInitialSocketConnection) {
@@ -686,31 +678,52 @@ export class TcpClient {
 			this.socket = null;
 		}
 		try {
-			// If we already learned the best mode, reuse it.
-			if (this.transportMode === 'tls_relaxed') {
-				socket = await this.openTlsSocket(host, portTLS, false);
-			} else if (this.transportMode === 'tcp') {
-				socket = await this.openTcpSocket(host, portTCP);
-			} else {
-				// Default path: strict once, then downgrade and remember.
-				try {
-					socket = await this.openTlsSocket(host, portTLS, true);
-					this.transportMode = 'tls_strict';
-				} catch {
-					this.log.debug('[Cync TCP] TLS strict failed; trying relaxed TLS…');
-					try {
-						socket = await this.openTlsSocket(host, portTLS, false);
-						this.transportMode = 'tls_relaxed';
-					} catch {
-						this.log.debug('[Cync TCP] TLS relaxed failed; falling back to plain TCP…');
-						socket = await this.openTcpSocket(host, portTCP);
-						this.transportMode = 'tcp';
-					}
+			try {
+				socket = await this.openTlsSocket(host, portTLS, true);
+				this.log.debug('[Cync TCP] Verified TLS connection established.');
+			} catch (err) {
+				if (this.shuttingDown) {
+					return;
 				}
+
+				const certificateErrors = new Set([
+					'CERT_HAS_EXPIRED',
+					'CERT_NOT_YET_VALID',
+					'ERR_TLS_CERT_ALTNAME_INVALID',
+					'UNABLE_TO_GET_ISSUER_CERT',
+					'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+					'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+					'SELF_SIGNED_CERT_IN_CHAIN',
+					'DEPTH_ZERO_SELF_SIGNED_CERT',
+					'CERT_UNTRUSTED',
+				]);
+
+				const errorCode = (err as NodeJS.ErrnoException)?.code;
+
+				if (!this.allowUnverifiedTls ||
+					!errorCode ||
+					!certificateErrors.has(errorCode)) {
+					this.log.warn(
+						'[Cync TCP] Verified TLS failed. Unverified fallback is disabled or not applicable.',
+					);
+					throw err;
+				}
+
+				this.log.warn(
+					'[Cync TCP] SECURITY WARNING: Server verification failed. ' +
+					'Using explicitly enabled unverified TLS. ' +
+					'This connection is vulnerable to man-in-the-middle attacks.',
+				);
+				socket = await this.openTlsSocket(host, portTLS, false);
 			}
 		} catch (err) {
 			this.log.error('[Cync TCP] Failed to connect to %s: %s', host, String(err));
 			this.socket = null;
+			return;
+		}
+
+		if (this.shuttingDown || socket.destroyed) {
+			socket.destroy();
 			return;
 		}
 
@@ -782,41 +795,54 @@ export class TcpClient {
 		// Note: caller decides whether to destroy()
 	}
 
+	private pendingTlsSocket: net.Socket | null = null;
+
 	private openTlsSocket(host: string, port: number, strict: boolean): Promise<net.Socket> {
 		return new Promise((resolve, reject) => {
-			const sock = tls.connect({ host, port, rejectUnauthorized: strict });
+			const sock = tls.connect({
+				host,
+				port,
+				servername: host,
+				rejectUnauthorized: strict,
+				minVersion: 'TLSv1.2',
+			});
 
-			const onError = (err: Error) => {
-				// 'secureConnect' is registered with once(); no need to remove it here.
-				reject(err);
+			this.pendingTlsSocket = sock;
+			const handshake: { timer?: ReturnType<typeof setTimeout> } = {};
+			let settled = false;
+
+			const finish = (error?: Error) => {
+				if (settled) {
+					return;
+				}
+				settled = true;
+				if (this.pendingTlsSocket === sock) {
+					this.pendingTlsSocket = null;
+				}
+				clearTimeout(handshake.timer);
+
+				if (error) {
+					sock.destroy();
+					reject(error);
+				} else {
+					resolve(sock);
+				}
 			};
 
-			const onSecure = () => {
-				sock.removeListener('error', onError);
-				resolve(sock);
-			};
+			sock.once('error', finish);
 
-			sock.once('error', onError);
-			sock.once('secureConnect', onSecure);
-		});
-	}
+			sock.once('close', () => {
+				finish(new Error('TLS connection closed before handshake completed.'));
+			});
 
-	private openTcpSocket(host: string, port: number): Promise<net.Socket> {
-		return new Promise((resolve, reject) => {
-			const sock = net.createConnection({ host, port });
+			sock.once('secureConnect', () => {
+				sock.removeListener('error', finish);
+				finish();
+			});
 
-			const onError = (err: Error) => {
-				// 'connect' is registered with once(); no need to remove it here.
-				reject(err);
-			};
-
-			const onConnect = () => {
-				sock.removeListener('error', onError);
-				resolve(sock);
-			};
-
-			sock.once('error', onError);
-			sock.once('connect', onConnect);
+			handshake.timer = setTimeout(() => {
+				finish(new Error('TLS handshake timed out.'));
+			}, 15_000);
 		});
 	}
 
@@ -998,7 +1024,6 @@ export class TcpClient {
 					meshIndex,
 					seq,
 					sentAt: Date.now(),
-					packetHex: packet.toString('hex'),
 					confirmationTimer,
 					resolve: (confirmed) => resolve(!confirmed),
 				});
@@ -1346,11 +1371,10 @@ export class TcpClient {
 				this.writeSocket(packet, 'mesh-state request');
 
 				this.log.debug(
-					'[Cync TCP] Requested mesh state: controller=0x%s home=%s seq=%d packet=%s',
+					'[Cync TCP] Requested mesh state: controller=0x%s home=%s seq=%d',
 					controllerId.toString(16).padStart(8, '0'),
 					homeId,
 					seq,
-					formatHex(packet),
 				);
 
 				if (await response) {
@@ -1756,6 +1780,10 @@ export class TcpClient {
 	public async disconnect(): Promise<void> {
 		this.log.info('[Cync TCP] disconnect() called.');
 		this.shuttingDown = true;
+		if (this.pendingTlsSocket) {
+			this.pendingTlsSocket.destroy();
+			this.pendingTlsSocket = null;
+		}
 		this.resetCommandSessionState('establishSocket');
 
 		if (this.reconnectTimer) {
@@ -2161,10 +2189,9 @@ export class TcpClient {
 		}
 
 		this.log.debug(
-			'[Cync TCP] TX raw %s bytes=%d hex=%s',
+			'[Cync TCP] TX %s bytes=%d',
 			label,
 			packet.byteLength,
-			formatHex(packet),
 		);
 
 		this.socket.write(packet);
@@ -2182,7 +2209,7 @@ export class TcpClient {
 
 			const body = this.readBuffer.subarray(5, total);
 
-			// Debug log with full hex dump so we can reverse-engineer the protocol
+			// Log frame metadata without exposing raw packet contents.
 			this.log.debug(
 				'[Cync TCP] frame type=0x%s len=%d',
 				type.toString(16).padStart(2, '0'),
@@ -2197,14 +2224,13 @@ export class TcpClient {
 				const ageMs = pending ? Date.now() - pending.sentAt : undefined;
 
 				this.log.debug(
-					'[Cync TCP] ACK frame: controller=%d controllerHex=0x%s seq=%d device=%s on=%s ageMs=%s body=%s',
+					'[Cync TCP] ACK frame: controller=%d controllerHex=0x%s seq=%d device=%s on=%s ageMs=%s',
 					controllerId,
 					controllerId.toString(16).padStart(8, '0'),
 					seq,
 					pending?.deviceId ?? 'unknown',
 					pending ? String(pending.on) : 'unknown',
 					ageMs !== undefined ? String(ageMs) : 'unknown',
-					formatHex(body),
 				);
 
 			} else if (type === 0x78 && body.length >= 7) {
@@ -2223,7 +2249,7 @@ export class TcpClient {
 
 				logFn.call(
 					this.log,
-					'[Cync TCP] %s: controller=%d controllerHex=0x%s seq=%d status=0x%s device=%s on=%s ageMs=%s body=%s packet=%s',
+					'[Cync TCP] %s: controller=%d controllerHex=0x%s seq=%d status=0x%s device=%s on=%s ageMs=%s',
 					label,
 					controllerId,
 					controllerId.toString(16).padStart(8, '0'),
@@ -2232,8 +2258,6 @@ export class TcpClient {
 					pending?.deviceId ?? 'unknown',
 					pending ? String(pending.on) : 'unknown',
 					ageMs !== undefined ? String(ageMs) : 'unknown',
-					formatHex(body),
-					pending?.packetHex ?? 'unknown',
 				);
 
 				if (pending) {

@@ -116,14 +116,6 @@ export class CyncClient {
 			return {};
 		}
 
-		if (err instanceof Error) {
-			return { msg: err.message };
-		}
-
-		if (typeof err !== 'object') {
-			return {};
-		}
-
 		const e = err as Record<string, unknown>;
 
 		const status = typeof e.status === 'number' ? e.status : undefined;
@@ -160,16 +152,26 @@ export class CyncClient {
 	private formatApiError(err: unknown): string {
 		const u = this.unwrapApiError(err);
 		const parts: string[] = [];
-		if (u.status !== undefined) {
+
+		if (typeof u.status === 'number' && Number.isFinite(u.status)) {
 			parts.push(`status=${u.status}`);
 		}
-		if (u.code !== undefined) {
+
+		if (typeof u.code === 'number' && Number.isFinite(u.code)) {
 			parts.push(`code=${u.code}`);
 		}
-		if (u.msg) {
+
+		const safeMessages = new Set([
+			'Access-Token Expired',
+			'refresh token error',
+			'device property not exists',
+		]);
+
+		if (u.msg && safeMessages.has(u.msg)) {
 			parts.push(`msg=${u.msg}`);
 		}
-		return parts.length > 0 ? parts.join(' ') : String(err);
+
+		return parts.length > 0 ? parts.join(' ') : 'Cync operation failed.';
 	}
 
 	private isDevicePropertyNotExistsError(err: unknown): boolean {
@@ -250,7 +252,7 @@ export class CyncClient {
 		this.log.debug(
 			'CyncClient: constructed with loginConfig=%o',
 			{
-				username: loginConfig.username,
+				hasUsername: !!loginConfig.username,
 				hasPassword: !!loginConfig.password,
 				hasTwoFactor: !!loginConfig.twoFactor,
 			},
@@ -321,7 +323,7 @@ export class CyncClient {
 						);
 					}
 
-					this.log.info('Cync: requesting a fresh 2FA code for %s', username);
+					this.log.info('Cync: requesting a fresh 2FA code.');
 					await this.requestTwoFactorCode(username);
 					this.log.info(
 						'Cync: a fresh 2FA code was sent. Replace "twoFactor" in the plugin config with the new code, save, and restart Homebridge.',
@@ -347,7 +349,7 @@ export class CyncClient {
 
 		const trimmedCode = typeof twoFactor === 'string' ? twoFactor.trim() : '';
 		if (trimmedCode.length === 0) {
-			this.log.info('Cync: starting 2FA handshake for %s', username);
+			this.log.info('Cync: starting 2FA handshake.');
 			await this.requestTwoFactorCode(username);
 			this.log.info(
 				'Cync: 2FA code sent to your email. Enter the code as "twoFactor" in the plugin config and restart Homebridge to complete login.',
@@ -364,7 +366,7 @@ export class CyncClient {
 		}
 
 		// We have a 2FA code – complete login and persist token
-		this.log.info('Cync: completing 2FA login for %s', username);
+		this.log.info('Cync: completing 2FA login.');
 		const loginResult = await this.completeTwoFactorLogin(username, password, trimmedCode);
 
 		const authorize = typeof (loginResult.raw as Record<string, unknown>)?.authorize === 'string'
@@ -393,7 +395,7 @@ export class CyncClient {
 
 		this.applyAccessToken(tokenData);
 
-		this.log.info('Cync login successful; userId=%s (token stored)', tokenData.userId);
+		this.log.info('Cync login successful; token stored.');
 		return true;
 	}
 
@@ -477,9 +479,8 @@ export class CyncClient {
 		}
 
 		this.log.debug(
-			'CyncClient: access token applied from %s; userId=%s, expiresAt=%s',
+			'CyncClient: access token applied from %s; expiresAt=%s',
 			'tokenStore',
-			tokenData.userId,
 			tokenData.expiresAt ? new Date(tokenData.expiresAt).toISOString() : 'unknown',
 		);
 	}
@@ -554,8 +555,7 @@ export class CyncClient {
 			this.applyAccessToken(next);
 
 			this.log.info(
-				'CyncClient: refreshed access token for userId=%s; expiresAt=%s',
-				next.userId,
+				'CyncClient: refreshed access token; expiresAt=%s',
 				next.expiresAt ? new Date(next.expiresAt).toISOString() : 'unknown',
 			);
 
@@ -649,7 +649,7 @@ export class CyncClient {
 	public async authenticate(username: string): Promise<void> {
 		const email = username.trim();
 
-		this.log.info('CyncClient: requesting 2FA code for %s', email);
+		this.log.info('CyncClient: requesting 2FA code.');
 		await this.configClient.sendTwoFactorCode(email);
 		this.log.info(
 			'CyncClient: 2FA email requested; call submitTwoFactor() once the user has the code.',
@@ -671,7 +671,7 @@ export class CyncClient {
 		const trimmedEmail = username.trim();
 		const trimmedCode = code.trim();
 
-		this.log.info('CyncClient: completing 2FA login for %s', trimmedEmail);
+		this.log.info('CyncClient: completing 2FA login.');
 
 		const session = await this.configClient.loginWithTwoFactor(
 			trimmedEmail,
@@ -682,14 +682,12 @@ export class CyncClient {
 		this.session = session;
 
 		this.log.debug(
-			'CyncClient: session snapshot after login; hasAccessToken=%s userId=%s',
+			'CyncClient: session snapshot after login; hasAccessToken=%s',
 			!!session.accessToken,
-			session.userId,
 		);
 
 		this.log.info(
-			'CyncClient: login successful; userId=%s',
-			session.userId,
+			'CyncClient: login successful.',
 		);
 
 		return session;

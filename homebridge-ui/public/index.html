@@ -51,7 +51,37 @@
 
 <div class="card mb-3">
 	<div class="card-body">
-		<h5 class="card-title">Unreachable Accessories</h5>
+		<h5 class="card-title">Connection Security</h5>
+
+        <div class="alert alert-warning">
+            Cync's server certificate may fail verification.
+            Verified TLS is required by default.
+            Unverified TLS encrypts traffic but does not verify
+            the server's identity.
+        </div>
+
+        <div class="form-check mb-3">
+            <input type="checkbox"
+                   class="form-check-input"
+                   id="cyncAllowUnverifiedTls">
+            <label class="form-check-label"
+                   for="cyncAllowUnverifiedTls">
+                Allow Unverified TLS (Insecure)
+            </label>
+        </div>
+
+        <p class="text-muted">
+            Enable only if you accept the risk of man-in-the-middle
+            attacks. Unencrypted TCP connections are never allowed.
+            Save and restart the child bridge to apply changes.
+        </p>
+
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Unreachable Accessories</h5>
 		<div class="mb-3">
 			<label for="cyncUnreachablePolicy" class="form-label">Unreachable accessory state</label>
 			<select id="cyncUnreachablePolicy" class="form-control">
@@ -86,6 +116,7 @@
 
 <script>
 homebridge.addEventListener('ready', async () => {
+	const allowUnverifiedTlsInput = document.getElementById('cyncAllowUnverifiedTls');
 	const unreachablePolicyInput = document.getElementById('cyncUnreachablePolicy');
 	const unreachableTimeoutInput = document.getElementById('cyncUnreachableTimeout');
 	const emailInput = document.getElementById('cyncEmail');
@@ -328,7 +359,15 @@ homebridge.addEventListener('ready', async () => {
 		await updateConfig({ unreachableTimeoutSeconds: Number(unreachableTimeoutInput.value) });
 	});
 
-	// Check token status and lock fields if a token exists
+	allowUnverifiedTlsInput.checked = cfg.allowUnverifiedTls === true;
+
+    allowUnverifiedTlsInput.addEventListener('change', async () => {
+        await updateConfig({
+            allowUnverifiedTls: allowUnverifiedTlsInput.checked
+        });
+    });
+
+    // Check token status and lock fields if a token exists
 	try {
 		const status = await homebridge.request('/status');
 		if (status && !status.ok) {

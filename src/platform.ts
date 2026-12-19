@@ -753,7 +753,7 @@ export class CyncAppPlatform implements DynamicPlatformPlugin {
 				: undefined;
 
 		const cyncLogger = toCyncLogger(this.log);
-		const tcpClient = new TcpClient(cyncLogger);
+		const tcpClient = new TcpClient(cyncLogger, raw.allowUnverifiedTls === true);
 
 		this.client = new CyncClient(
 			new ConfigClient(cyncLogger),
