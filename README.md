@@ -5,13 +5,16 @@ by Dustin Newell, based on version 0.7.5.
 
 Maintained by Alfredo Martinez.
 
-## Enhanced release — 0.7.5-enhanced.3
+## Enhanced release — 0.7.5-enhanced.4
 
 ### Features and improvements
 
 - Corrected RGB color intensity by separating color from brightness.
 - Improved verification code validation and authentication recovery.
-- Normalized accessory names while preserving accessory UUIDs.
+- Normalized discovered and cached accessory names while preserving UUIDs.
+- Normalized cached service names while preserving service identities.
+- Improved stale verification code cleanup.
+- Removed remaining account identifiers from stored session logs.
 - Enforced TLS certificate verification by default.
 - Removed unencrypted TCP fallback.
 - Added explicit opt-in for unverified TLS compatibility.
@@ -50,16 +53,20 @@ the Cync child bridge.
 - Existing accessory UUIDs and token storage location retained.
 
 Existing Apple Home pairing was preserved during the maintainer's
-earlier Enhanced migration. Enhanced.3 live migration remains unverified.
+Enhanced.3 migration. Power, brightness, RGB color and white temperature
+controls were validated on a physical Cync light strip.
+Enhanced.4 live migration remains pending.
 
 Node.js 20 is retained for legacy compatibility but is end-of-life.
 
 ### Validation
 
-- 103 automated tests passed.
-- GitHub Actions passed on Node.js 20, 22, 24 and 26.
+- 106 automated tests passed.
+- Enhanced.3 GitHub Actions passed on Node.js 20, 22, 24 and 26.
+- Enhanced.4 cross-version CI validation is pending.
 - Full and production dependency audits reported zero vulnerabilities.
-- Gitleaks detected no secrets in 161 scanned commits or current source.
+- Previous Enhanced.3 Git history, source and package scans detected no secrets.
+- Final Enhanced.4 credential scanning is pending.
 - TLS integration tests cover trusted and untrusted certificates,
   encrypted compatibility mode, cancellation and handshake timeout.
 - Homebridge UI IPC startup and authentication handlers tested.
@@ -70,7 +77,7 @@ These checks do not constitute an independent security certification.
 
 - Cync's production TLS certificate requires provider-side correction.
 - Apple Home numeric brightness input remains unresolved.
-- Enhanced.3 live hardware and browser UI testing remain pending.
+- Enhanced.4 cached name persistence and browser verification code cleanup require live validation.
 
 ### Distribution
 

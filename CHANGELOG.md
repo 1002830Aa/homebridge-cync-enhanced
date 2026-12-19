@@ -1,3 +1,35 @@
+## 0.7.5-enhanced.4 (2026-12-19)
+
+### Security and privacy
+
+- Remove remaining account identifiers from stored session logs.
+- Clear stale verification codes from authenticated plugin settings.
+- Clear previous verification codes before requesting new ones.
+- Prevent invalid verification code input from retaining previous codes.
+
+### Reliability
+
+- Normalize cached accessory and service names.
+- Preserve accessory UUIDs, service UUIDs and subtypes.
+- Preserve valid custom accessory names.
+- Support legacy Homebridge accessory naming APIs.
+- Avoid unnecessary cache updates.
+
+### Validation
+
+- Expand automated regression coverage from 103 to 106 tests.
+- Pass ESLint and TypeScript compilation.
+- Pass browser JavaScript syntax validation.
+- Report zero known vulnerabilities in full and production dependency audits.
+
+### Known limitations
+
+- Cached name persistence and browser verification code cleanup require live validation.
+- Cync's production TLS certificate requires provider-side correction.
+- Apple Home numeric brightness input remains unresolved.
+
+---
+
 ## 0.7.5-enhanced.3 (2026-12-19)
 
 ### Security
