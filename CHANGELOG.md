@@ -1,3 +1,21 @@
+## 0.7.5-enhanced.5
+
+### Authentication and configuration
+- Allow an empty verification code in the configuration schema.
+- Preserve six-digit validation for fresh authentication.
+- Correct the inconsistency between OTP validation and the documented blank-field behavior.
+
+### Validation
+- Add three automated OTP schema regression tests.
+- All 109 automated tests pass.
+- ESLint and TypeScript compilation pass.
+- No vulnerabilities reported by full or production npm audits.
+
+### Known limitations
+- Verification code persistence requires live Homebridge validation.
+- Cync's invalid TLS certificate still requires explicit compatibility mode.
+- Apple Home numeric brightness entry remains unresolved.
+
 ## 0.7.5-enhanced.4 (2026-12-19)
 
 ### Security and privacy
