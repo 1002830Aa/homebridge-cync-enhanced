@@ -1,3 +1,52 @@
+## 0.7.5-enhanced.3 (2026-12-19)
+
+### Security
+
+- Enforce TLS certificate verification by default.
+- Remove plaintext TCP fallback.
+- Require explicit opt-in for unverified TLS compatibility.
+- Restrict compatibility fallback to certificate validation failures.
+- Require TLS 1.2 or newer.
+- Restrict credential storage directory permissions.
+- Remove sensitive authentication identifiers and raw packet logging.
+- Sanitize API errors and UI responses.
+- Update dependencies to resolve reported vulnerabilities.
+
+### Reliability
+
+- Add a 15-second TLS handshake timeout.
+- Cancel pending TLS handshakes during shutdown.
+- Prevent stale connections from authenticating after reconnect.
+- Protect newer connection promises from stale completion.
+- Improve UI sign-out failure handling.
+- Add a timeout to device property requests.
+
+### Testing and infrastructure
+
+- Expand automated coverage from 63 to 103 tests.
+- Add real TLS integration tests.
+- Add Homebridge UI IPC integration testing.
+- Add automated GitHub Actions validation for Node.js 20, 22, 24 and 26.
+- Pass full and production dependency security audits.
+- Complete Git history and source credential scans with no detected leaks.
+
+### Breaking security change
+
+Strict TLS verification is enabled by default.
+
+The Cync device transport endpoint presented an expired certificate
+and hostname mismatch during testing. Device control may require
+explicitly enabling Allow Unverified TLS (Insecure).
+
+Unverified TLS encrypts traffic but does not authenticate the server.
+Plaintext transport is no longer available.
+
+### Known limitations
+
+- Enhanced.3 live hardware and browser UI validation remain pending.
+- Cync's production certificate issue requires provider-side correction.
+- Apple Home numeric brightness input remains unresolved.
+
 ## 0.7.5-enhanced.2 (2026-12-19)
 
 ### Compatibility

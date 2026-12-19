@@ -1,30 +1,85 @@
 # Homebridge Cync Enhanced
 
-A community-maintained fork of the original Homebridge Cync App by Dustin Newell, based on version 0.7.5.
-
-## Enhanced release — 0.7.5-enhanced.1
+A community-maintained fork of the original Homebridge Cync App
+by Dustin Newell, based on version 0.7.5.
 
 Maintained by Alfredo Martinez.
 
-### Improvements
+## Enhanced release — 0.7.5-enhanced.3
+
+### Features and improvements
 
 - Corrected RGB color intensity by separating color from brightness.
-- Added six-digit verification code validation.
-- Improved authentication error handling and retry behavior.
-- Reduced exposure of sensitive authentication data in logs.
-- Normalized device names while preserving accessory UUIDs.
-- Updated dependencies to address security vulnerabilities.
-- Expanded automated regression coverage from 35 to 63 tests.
+- Improved verification code validation and authentication recovery.
+- Normalized accessory names while preserving accessory UUIDs.
+- Enforced TLS certificate verification by default.
+- Removed unencrypted TCP fallback.
+- Added explicit opt-in for unverified TLS compatibility.
+- Enforced TLS 1.2 or newer and a 15-second handshake timeout.
+- Improved connection cancellation and reconnection safety.
+- Restricted credential storage permissions.
+- Sanitized authentication, API, UI and packet logging.
+- Improved UI authentication and sign-out error handling.
+- Updated dependencies and expanded automated regression coverage.
+
+### Security and TLS compatibility
+
+Strict TLS certificate verification is enabled by default.
+
+During testing on December 19, 2026, the Cync device transport
+endpoint presented an expired certificate with a hostname mismatch.
+
+Until the service provider resolves this issue, device control may
+require enabling **Allow Unverified TLS (Insecure)** in plugin settings.
+
+This option maintains encryption but does not authenticate the remote
+server, leaving the connection vulnerable to interception or
+man-in-the-middle attacks.
+
+Unencrypted TCP connections are no longer supported.
+
+After changing this setting, save the configuration and restart
+the Cync child bridge.
 
 ### Compatibility
 
-This fork retains the original package identifier, platform identifier,
-and token storage location to support migration from the original plugin.
+- Node.js 20.18+, 22.10+, 24.x and 26.x within the declared engine ranges.
+- Homebridge 1.8.x and 2.x within the declared engine ranges.
+- Existing package identifier: homebridge-cync-app.
+- Existing platform identifier: CyncAppPlatform.
+- Existing accessory UUIDs and token storage location retained.
 
-Existing Apple Home pairing preservation has not yet been verified
-through live migration testing.
+Existing Apple Home pairing was preserved during the maintainer's
+earlier Enhanced migration. Enhanced.3 live migration remains unverified.
 
-This package is intended for local installation and is not published to npm.
+Node.js 20 is retained for legacy compatibility but is end-of-life.
+
+### Validation
+
+- 103 automated tests passed.
+- GitHub Actions passed on Node.js 20, 22, 24 and 26.
+- Full and production dependency audits reported zero vulnerabilities.
+- Gitleaks detected no secrets in 161 scanned commits or current source.
+- TLS integration tests cover trusted and untrusted certificates,
+  encrypted compatibility mode, cancellation and handshake timeout.
+- Homebridge UI IPC startup and authentication handlers tested.
+
+These checks do not constitute an independent security certification.
+
+### Known limitations
+
+- Cync's production TLS certificate requires provider-side correction.
+- Apple Home numeric brightness input remains unresolved.
+- Enhanced.3 live hardware and browser UI testing remain pending.
+
+### Distribution
+
+This package is intended for local installation and is not published
+to npm. The original package identifier is retained for migration.
+
+The original project documentation below is retained for reference.
+Its npm links, badges and installation commands refer to the upstream
+project, not this Enhanced release.
 
 Original project: https://github.com/dash16/homebridge-cync-app
 
