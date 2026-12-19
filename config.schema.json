@@ -27,7 +27,7 @@
 			"twoFactor": {
 				"title": "Two-Factor Code (OTP)",
 				"type": "string",
-				"pattern": "^[0-9]{6}$",
+				"pattern": "^([0-9]{6})?$",
 				"description": "Temporary 6-digit code emailed by Cync when you sign in. Leave blank normally; only needed when performing a fresh login."
 			},
 			"allowUnverifiedTls": {
