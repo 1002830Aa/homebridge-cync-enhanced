@@ -248,3 +248,37 @@ test('standalone power retains the power packet path', async t => {
 	await off;
 	assert.deepEqual(calls, [{ on: true }, { on: false }]);
 });
+
+// Cync Enhanced: RGB intensity must remain independent of brightness.
+for (const scenario of [
+	{ hue: 0, saturation: 100, brightness: 25, rgb: { r: 255, g: 0, b: 0 } },
+	{ hue: 120, saturation: 100, brightness: 50, rgb: { r: 0, g: 255, b: 0 } },
+	{ hue: 240, saturation: 100, brightness: 75, rgb: { r: 0, g: 0, b: 255 } },
+	{ hue: 120, saturation: 100, brightness: 100, rgb: { r: 0, g: 255, b: 0 } },
+	{ hue: 0, saturation: 50, brightness: 50, rgb: { r: 255, g: 128, b: 128 } },
+]) {
+	test(`Enhanced RGB: hue ${scenario.hue}, saturation ${scenario.saturation}, brightness ${scenario.brightness}`, async t => {
+		t.mock.timers.enable({ apis: ['setTimeout'] });
+
+		const calls = [];
+		const client = {
+			setColor: async (_, rgb, brightness) => calls.push({ rgb, brightness }),
+		};
+
+		const h = light({ client });
+
+		const pending = [
+			h.set('Brightness', scenario.brightness),
+			h.set('Hue', scenario.hue),
+			h.set('Saturation', scenario.saturation),
+		];
+
+		t.mock.timers.tick(50);
+		await Promise.all(pending);
+
+		assert.deepEqual(calls, [{
+			rgb: scenario.rgb,
+			brightness: scenario.brightness,
+		}]);
+	});
+}

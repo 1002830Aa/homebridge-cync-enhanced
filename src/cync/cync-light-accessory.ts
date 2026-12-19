@@ -515,7 +515,8 @@ export function configureCyncLightAccessory(
 			const brightness =
         typeof cyncMeta.brightness === 'number' ? cyncMeta.brightness : 100;
 
-			const rgb = hsvToRgb(hue, saturation, brightness);
+			// Enhanced: Cync applies brightness separately from RGB.
+			const rgb = hsvToRgb(hue, saturation, 100);
 
 			// Optimistic cache
 			cyncMeta.hue = hue;
@@ -696,7 +697,8 @@ export function configureCyncLightAccessory(
 			const brightness =
         typeof cyncMeta.brightness === 'number' ? cyncMeta.brightness : 100;
 
-			const rgb = hsvToRgb(hue, saturation, brightness);
+			// Enhanced: Cync applies brightness separately from RGB.
+			const rgb = hsvToRgb(hue, saturation, 100);
 
 			// Optimistic cache
 			cyncMeta.hue = hue;
