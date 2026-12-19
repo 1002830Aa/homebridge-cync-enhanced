@@ -520,6 +520,9 @@ export class TcpClient {
 	}
 
 	private async ensureConnected(): Promise<boolean> {
+		if (this.shuttingDown) {
+			return false;
+		}
 		if (this.socket && !this.socket.destroyed) {
 			return true;
 		}
@@ -534,9 +537,12 @@ export class TcpClient {
 			return !!(this.socket && !this.socket.destroyed);
 		}
 
+		const generation = this.connectionGeneration;
 		this.connectInFlight = this.establishSocket()
 			.finally(() => {
-				this.connectInFlight = null;
+				if (generation === this.connectionGeneration) {
+					this.connectInFlight = null;
+				}
 			});
 
 		await this.connectInFlight;
@@ -655,6 +661,7 @@ export class TcpClient {
 	}
 
 	private async establishSocket(): Promise<void> {
+		const generation = this.connectionGeneration;
 		if (this.shuttingDown) {
 			return;
 		}
@@ -682,7 +689,7 @@ export class TcpClient {
 				socket = await this.openTlsSocket(host, portTLS, true);
 				this.log.debug('[Cync TCP] Verified TLS connection established.');
 			} catch (err) {
-				if (this.shuttingDown) {
+				if (this.shuttingDown || generation !== this.connectionGeneration) {
 					return;
 				}
 
@@ -717,12 +724,15 @@ export class TcpClient {
 				socket = await this.openTlsSocket(host, portTLS, false);
 			}
 		} catch (err) {
+			if (this.shuttingDown || generation !== this.connectionGeneration) {
+				return;
+			}
 			this.log.error('[Cync TCP] Failed to connect to %s: %s', host, String(err));
 			this.socket = null;
 			return;
 		}
 
-		if (this.shuttingDown || socket.destroyed) {
+		if (this.shuttingDown || generation !== this.connectionGeneration || socket.destroyed) {
 			socket.destroy();
 			return;
 		}
@@ -795,6 +805,7 @@ export class TcpClient {
 		// Note: caller decides whether to destroy()
 	}
 
+	private connectionGeneration = 0;
 	private pendingTlsSocket: net.Socket | null = null;
 
 	private openTlsSocket(host: string, port: number, strict: boolean): Promise<net.Socket> {
@@ -1780,6 +1791,8 @@ export class TcpClient {
 	public async disconnect(): Promise<void> {
 		this.log.info('[Cync TCP] disconnect() called.');
 		this.shuttingDown = true;
+		this.connectionGeneration++;
+		this.connectInFlight = null;
 		if (this.pendingTlsSocket) {
 			this.pendingTlsSocket.destroy();
 			this.pendingTlsSocket = null;

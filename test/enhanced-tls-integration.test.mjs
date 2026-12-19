@@ -131,3 +131,36 @@ test('TLS integration: shutdown cancels a stalled handshake', {
 	assert.equal(client.pendingTlsSocket, null);
 	assert.equal(client.socket, null);
 });
+
+test('TLS integration: stalled handshake enforces timeout', {
+	timeout: 20000,
+}, async t => {
+	const sockets = new Set();
+
+	const server = net.createServer(socket => {
+		sockets.add(socket);
+		socket.once('close', () => sockets.delete(socket));
+	});
+
+	t.after(async () => {
+		for (const socket of sockets) {
+			socket.destroy();
+		}
+		await new Promise(resolve => server.close(resolve));
+	});
+
+	await new Promise((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(0, '127.0.0.1', resolve);
+	});
+
+	const client = new TcpClient(log);
+
+	await assert.rejects(
+		client.openTlsSocket('localhost', server.address().port, true),
+		/TLS handshake timed out/,
+	);
+
+	assert.equal(client.pendingTlsSocket, null);
+	assert.equal(client.socket, null);
+});

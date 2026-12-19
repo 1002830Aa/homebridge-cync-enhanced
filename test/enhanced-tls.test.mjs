@@ -142,3 +142,97 @@ test('TLS security: late connection is destroyed without authentication', async 
 	assert.equal(writes, 0);
 	assert.equal(client.socket, null);
 });
+
+test('TLS security: stale connection cannot authenticate after reconnect', async t => {
+	const client = new TcpClient(log);
+
+	let destroyed = false;
+	let writes = 0;
+
+	const socket = {
+		destroyed: false,
+		destroy() {
+			destroyed = true;
+		},
+		write() {
+			writes++;
+		},
+	};
+
+	t.mock.method(client, 'openTlsSocket', async () => {
+		await client.disconnect();
+		client.shuttingDown = false;
+		return socket;
+	});
+
+	await client.establishSocket();
+
+	assert.equal(destroyed, true);
+	assert.equal(writes, 0);
+	assert.equal(client.socket, null);
+});
+
+test('TLS security: stale certificate failure cannot trigger fallback', async t => {
+	const client = new TcpClient(log, true);
+
+	const open = t.mock.method(client, 'openTlsSocket', async () => {
+		await client.disconnect();
+		client.shuttingDown = false;
+		throw connectionError('CERT_HAS_EXPIRED');
+	});
+
+	await client.establishSocket();
+
+	assert.equal(open.mock.callCount(), 1);
+	assert.equal(client.socket, null);
+});
+
+test('TLS security: ensureConnected refuses connections after shutdown', async t => {
+	const client = new TcpClient(log);
+
+	await client.disconnect();
+
+	const open = t.mock.method(client, 'establishSocket', async () => {
+		throw new Error('Unexpected connection attempt');
+	});
+
+	assert.equal(await client.ensureConnected(), false);
+	assert.equal(open.mock.callCount(), 0);
+});
+
+test('TLS security: stale connection cannot clear newer connection promise', async t => {
+	const client = new TcpClient(log);
+	const pending = [];
+
+	t.mock.method(client, 'establishSocket', () => {
+		return new Promise(resolve => {
+			pending.push(resolve);
+		});
+	});
+
+	const first = client.connect(new Uint8Array([1]), {});
+
+	assert.equal(pending.length, 1);
+
+	await client.disconnect();
+
+	const second = client.connect(new Uint8Array([2]), {});
+
+	assert.equal(pending.length, 2);
+
+	const currentPromise = client.connectInFlight;
+
+	assert.ok(currentPromise);
+
+	pending[0]();
+	await first;
+
+	assert.equal(client.connectInFlight, currentPromise);
+
+	pending[1]();
+	await second;
+
+	assert.equal(client.connectInFlight, null);
+
+	await client.disconnect();
+});
