@@ -1,3 +1,39 @@
+# Homebridge Cync Enhanced
+
+A community-maintained fork of the original Homebridge Cync App by Dustin Newell, based on version 0.7.5.
+
+## Enhanced release — 0.7.5-enhanced.1
+
+Maintained by Alfredo Martinez.
+
+### Improvements
+
+- Corrected RGB color intensity by separating color from brightness.
+- Added six-digit verification code validation.
+- Improved authentication error handling and retry behavior.
+- Reduced exposure of sensitive authentication data in logs.
+- Normalized device names while preserving accessory UUIDs.
+- Updated dependencies to address security vulnerabilities.
+- Expanded automated regression coverage from 35 to 63 tests.
+
+### Compatibility
+
+This fork retains the original package identifier, platform identifier,
+and token storage location to support migration from the original plugin.
+
+Existing Apple Home pairing preservation has not yet been verified
+through live migration testing.
+
+This package is intended for local installation and is not published to npm.
+
+Original project: https://github.com/dash16/homebridge-cync-app
+
+Licensed under Apache-2.0.
+
+---
+
+## Original project documentation
+
 # homebridge-cync-app
 <p align="center">
   <img src="homebridge-ui/public/icon.png" width="256" alt="Cync App">
