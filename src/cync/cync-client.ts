@@ -252,7 +252,7 @@ export class CyncClient {
 			{
 				username: loginConfig.username,
 				hasPassword: !!loginConfig.password,
-				twoFactor: loginConfig.twoFactor,
+				hasTwoFactor: !!loginConfig.twoFactor,
 			},
 		);
 	}
@@ -351,6 +351,14 @@ export class CyncClient {
 			await this.requestTwoFactorCode(username);
 			this.log.info(
 				'Cync: 2FA code sent to your email. Enter the code as "twoFactor" in the plugin config and restart Homebridge to complete login.',
+			);
+			return false;
+		}
+
+		// Reject malformed verification codes before attempting authentication.
+		if (!/^[0-9]{6}$/.test(trimmedCode)) {
+			this.log.error(
+				'Cync: Invalid verification code. Enter a six-digit email code or clear twoFactor to request a new code.',
 			);
 			return false;
 		}

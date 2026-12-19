@@ -151,3 +151,56 @@ test('cloud startup failure retries, while a rejected login does not loop OTP at
 	await second.loadCync();
 	assert.equal(second.startupRetryTimer, null);
 });
+
+// Cync Enhanced: reject malformed OTPs without network requests or secret logging.
+for (const code of ['12345', '1234567', 'abcdef', 'x'.repeat(53)]) {
+	test(`Enhanced authentication rejects malformed OTP of length ${code.length}`, async t => {
+		const directory = await mkdtemp(join(tmpdir(), 'cync-enhanced-auth-'));
+		t.after(() => rm(directory, { recursive: true, force: true }));
+
+		const messages = [];
+		const logger = {
+			debug: (...args) => messages.push(args),
+			info: (...args) => messages.push(args),
+			warn: (...args) => messages.push(args),
+			error: (...args) => messages.push(args),
+		};
+
+		const client = new CyncClient({
+			sendTwoFactorCode: async () => assert.fail('Unexpected OTP request'),
+			loginWithTwoFactor: async () => assert.fail('Invalid OTP reached API'),
+		}, {}, {
+			username: 'test',
+			password: 'test',
+			twoFactor: code,
+		}, directory, logger);
+
+		assert.equal(await client.ensureLoggedIn(), false);
+		assert.equal(client.loginRetryNeeded, false);
+		assert.equal(JSON.stringify(messages).includes(code), false);
+	});
+}
+
+test('Enhanced authentication preserves a valid session despite malformed OTP', async t => {
+	const { directory, store } = await storage(t);
+
+	await store.save({
+		...token,
+		expiresAt: Date.now() + 3_600_000,
+	});
+
+	const client = new CyncClient({
+		restoreSession() {},
+		sendTwoFactorCode: async () => assert.fail('Unexpected OTP request'),
+		loginWithTwoFactor: async () => assert.fail('Unexpected login'),
+		refreshAccessToken: async () => assert.fail('Unexpected refresh'),
+	}, {}, {
+		username: 'test',
+		password: 'test',
+		twoFactor: 'invalid-code',
+	}, directory, log);
+
+	assert.equal(await client.ensureLoggedIn(), true);
+	assert.equal(client.loginRetryNeeded, false);
+	assert.equal((await store.load()).accessToken, token.accessToken);
+});

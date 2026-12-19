@@ -44,7 +44,7 @@
 
 		<div class="mb-3">
 			<label for="cyncOtp" class="form-label">Verification Code (OTP)</label>
-			<input type="text" id="cyncOtp" class="form-control" autocomplete="one-time-code">
+			<input type="text" id="cyncOtp" class="form-control" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" spellcheck="false">
 		</div>
 	</div>
 </div>
@@ -386,11 +386,20 @@ homebridge.addEventListener('ready', async () => {
 
 	// OTP field updates config; Homebridge Save persists it
 	otpInput.addEventListener('change', async () => {
+		const code = otpInput.value.trim();
+
+		if (code !== '' && !/^[0-9]{6}$/.test(code)) {
+			statusEl.textContent = 'Enter a valid six-digit verification code.';
+			homebridge.toast.warning('Verification codes must contain exactly six digits.', 'Invalid Code');
+			return;
+		}
+
+		otpInput.value = code;
 		try {
 			await updateConfig({
 				username: emailInput.value.trim(),
 				password: passwordInput.value,
-				twoFactor: otpInput.value.trim(),
+				twoFactor: code,
 			});
 			statusEl.textContent = 'Verification code updated. Click Save.';
 		} catch (e) {
