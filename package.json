@@ -2,7 +2,7 @@
 	"name": "homebridge-cync-app",
 	"displayName": "Homebridge Cync Enhanced",
 	"type": "module",
-	"version": "0.7.5-enhanced.2",
+	"version": "0.7.5-enhanced.3",
 	"private": true,
 	"description": "Enhanced Homebridge integration for GE Cync devices with improved color accuracy, authentication, and reliability.",
 	"author": "Dustin Newell",
