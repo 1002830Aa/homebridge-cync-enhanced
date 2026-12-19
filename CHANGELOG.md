@@ -1,3 +1,11 @@
+## 0.7.5-enhanced.2 (2026-12-19)
+
+### Compatibility
+- Added Node.js 26.x to the supported engine range.
+- Validated all 63 automated tests on Node.js 26.13.1.
+- No changes to runtime functionality or dependencies.
+- Node.js 26.15.1 has not been individually tested.
+
 # Cync Enhanced
 
 ## 0.7.5-enhanced.1 — 2026-12-19
