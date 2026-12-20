@@ -5,7 +5,7 @@ by Dustin Newell, based on version 0.7.5.
 
 Maintained by Alfredo Martinez.
 
-## Enhanced release — 0.7.5-enhanced.4
+## Enhanced release — 0.7.5-enhanced.5
 
 ### Features and improvements
 
@@ -14,6 +14,8 @@ Maintained by Alfredo Martinez.
 - Normalized discovered and cached accessory names while preserving UUIDs.
 - Normalized cached service names while preserving service identities.
 - Improved stale verification code cleanup.
+- Corrected the configuration schema to allow empty verification codes
+  while preserving six-digit validation for fresh authentication.
 - Removed remaining account identifiers from stored session logs.
 - Enforced TLS certificate verification by default.
 - Removed unencrypted TCP fallback.
@@ -55,18 +57,23 @@ the Cync child bridge.
 Existing Apple Home pairing was preserved during the maintainer's
 Enhanced.3 migration. Power, brightness, RGB color and white temperature
 controls were validated on a physical Cync light strip.
-Enhanced.4 live migration remains pending.
+Enhanced.5 was successfully deployed on Homebridge 2.5.1
+with Node.js 26.13.1. Existing Apple Home pairing, cached accessory
+names, stored authentication sessions and physical light controls
+were preserved. Verification code removal was confirmed in the
+saved Homebridge configuration.
 
 Node.js 20 is retained for legacy compatibility but is end-of-life.
 
 ### Validation
 
-- 106 automated tests passed.
-- Enhanced.3 GitHub Actions passed on Node.js 20, 22, 24 and 26.
-- Enhanced.4 cross-version CI validation is pending.
+- 109 automated tests passed.
+- Enhanced.5 GitHub Actions passed on Node.js 20, 22, 24 and 26.
 - Full and production dependency audits reported zero vulnerabilities.
-- Previous Enhanced.3 Git history, source and package scans detected no secrets.
-- Final Enhanced.4 credential scanning is pending.
+- Enhanced.5 Git history, source and installation candidate scans
+  detected no secrets.
+- Live verification code cleanup and credential permissions validated.
+- Live child bridge restart and session recovery validated.
 - TLS integration tests cover trusted and untrusted certificates,
   encrypted compatibility mode, cancellation and handshake timeout.
 - Homebridge UI IPC startup and authentication handlers tested.
@@ -77,7 +84,10 @@ These checks do not constitute an independent security certification.
 
 - Cync's production TLS certificate requires provider-side correction.
 - Apple Home numeric brightness input remains unresolved.
-- Enhanced.4 cached name persistence and browser verification code cleanup require live validation.
+- Automatic token renewal has not yet been validated live.
+- Backup integrity was verified, but restoration has not been tested.
+- Physical accessory testing was limited to a Cync light strip.
+- Legacy Homebridge naming compatibility was tested with mocks.
 
 ### Distribution
 

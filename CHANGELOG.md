@@ -1,4 +1,4 @@
-## 0.7.5-enhanced.5
+## 0.7.5-enhanced.5 (2026-12-19)
 
 ### Authentication and configuration
 - Allow an empty verification code in the configuration schema.
@@ -11,10 +11,23 @@
 - ESLint and TypeScript compilation pass.
 - No vulnerabilities reported by full or production npm audits.
 
+### Live validation
+
+- Successfully installed on Homebridge 2.5.1 with Node.js 26.13.1.
+- Confirmed stale OTP removal from the saved configuration.
+- Confirmed credential permissions of 600, 700 and 600.
+- Preserved existing accessory identity and Apple Home pairing.
+- Validated physical light controls and child bridge restart.
+- Restored the existing authentication session without a new OTP.
+- Passed cross-version CI on Node.js 20, 22, 24 and 26.
+- Detected no secrets in Git history, source or installation candidate scans.
+
 ### Known limitations
-- Verification code persistence requires live Homebridge validation.
 - Cync's invalid TLS certificate still requires explicit compatibility mode.
 - Apple Home numeric brightness entry remains unresolved.
+- Automatic token renewal has not yet been validated live.
+- Backup restoration has not been tested.
+- Physical accessory validation was limited to a Cync light strip.
 
 ## 0.7.5-enhanced.4 (2026-12-19)
 
