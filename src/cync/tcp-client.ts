@@ -1723,7 +1723,11 @@ export class TcpClient {
 	//   [0]=deviceIndex, [8]=isOn, [12]=brightness(0-100),
 	//   [16]=colorTone (0xfe means RGB mode), [20..22]=R,G,B
 	private parsePaginatedStateResponse(frame: Buffer): void {
-		if (frame.length < 51 || frame[13] !== 0x52) {
+		const recordsStart = 22;
+		const recordLength = 24;
+		const recordsEnd = frame.length - 2; // Checksum and terminator
+		const size = recordsEnd - recordsStart;
+		if (size < recordLength || size % recordLength !== 0 || frame[13] !== 0x52 || frame[frame.length - 1] !== 0x7e) {
 			return;
 		}
 
@@ -1738,13 +1742,9 @@ export class TcpClient {
 			return;
 		}
 
-		this.resolveMeshStateResponse(homeId);
-
-		const recordsStart = 22;
-		// Trailing checksum (1 byte) + frame terminator (0x7e) sit after the records,
-		// so require strictly more than 24 bytes remaining.
-		for (let off = recordsStart; off + 24 < frame.length; off += 24) {
-			const rec = frame.subarray(off, off + 24);
+		let mappedRecords = 0;
+		for (let off = recordsStart; off < recordsEnd; off += recordLength) {
+			const rec = frame.subarray(off, off + recordLength);
 			const deviceIndex = rec[0];
 			const on = rec[8] > 0;
 			const levelByte = rec[12];
@@ -1785,6 +1785,12 @@ export class TcpClient {
 				colorTemperatureMired,
 			});
 			this.confirmPendingPowerCommand(deviceId, on, 'mesh state');
+			mappedRecords++;
+		}
+
+		this.log.debug('[Cync TCP] Mesh-state page parsed: length=%d mappedRecords=%d.', frame.length, mappedRecords);
+		if (mappedRecords > 0) {
+			this.resolveMeshStateResponse(homeId);
 		}
 	}
 
